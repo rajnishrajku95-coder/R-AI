@@ -196,13 +196,15 @@ async function startServer() {
             : null;
         const statusCode = errObj?.statusCode ?? errObj?.status;
         if (
-          statusCode === 503 ||
-          statusCode === 429 ||
-          statusCode === 500 ||
-          errObj?.name === 'AbortError' ||
-          errObj?.name === 'RequestTimeoutError'
-        ) {
-          fullReply = await runChatStream('gemini-3.5-flash-lite');
+       statusCode === 503 ||
+       statusCode === 429 ||
+       statusCode === 500 ||
+       errObj?.name === 'AbortError' ||
+       errObj?.name === 'RequestTimeoutError' ||
+       errObj?.name === 'APIConnectionTimeoutError'
+     ) {
+       fullReply = await runChatStream('gemini-3.5-flash-lite');
+     
         } else {
           throw primaryErr;
         }
