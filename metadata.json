@@ -1,0 +1,6 @@
+{
+  "name": "R-AI",
+  "description": "Friendly bilingual Hindi and English AI chatbot powered by Gemini with voice input, voice replies, and persistent chat history.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
