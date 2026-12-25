@@ -332,7 +332,7 @@ export default function App() {
       };
 
       try {
-        const response = await fetch('http://192.168.31.153:3000/api/chat', {
+        const response = await fetch('/api/chat', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ messages: historyForApi }),
