@@ -188,7 +188,7 @@ async function startServer() {
     try {
       let fullReply = '';
       try {
-        fullReply = await runChatStream('gemini-4-hydrogen');
+        fullReply = await runChatStream('gemini-3.5-flash-lite');
       } catch (primaryErr) {
         const errObj =
           typeof primaryErr === 'object' && primaryErr !== null
