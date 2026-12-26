@@ -1,6 +1,7 @@
 import {
   AlertCircle,
   ArrowDown,
+  AudioLines,
   Menu,
   PanelLeftOpen,
   SquarePen,
@@ -36,6 +37,7 @@ const SILENT_WAV_URI =
   'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
 
 const API_BASE = 'https://r-ai-7pnx.onrender.com';
+
 function createId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID();
@@ -76,11 +78,20 @@ export default function App() {
   const [ttsState, setTtsState] = useState<'idle' | 'loading' | 'playing'>('idle');
   const [blockedMessageId, setBlockedMessageId] = useState<string | null>(null);
 
+  // Gemini Live-style continuous voice mode state
+  const [liveMode, setLiveMode] = useState(false);
+  const [autoListenTrigger, setAutoListenTrigger] = useState(0);
+  const liveModeRef = useRef(false);
+
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const audioElRef = useRef<HTMLAudioElement | null>(null);
   const audioUrlRef = useRef<string | null>(null);
   const audioUnlockedRef = useRef(false);
+
+  useEffect(() => {
+    liveModeRef.current = liveMode;
+  }, [liveMode]);
 
   const activeConversation = useMemo(
     () => conversations.find((c) => c.id === activeId) ?? null,
@@ -172,7 +183,12 @@ export default function App() {
         if (!plain) return false;
         const utter = new SpeechSynthesisUtterance(plain.slice(0, 1200));
         utter.lang = msg.language === 'hi' || msg.language === 'hinglish' ? 'hi-IN' : 'en-US';
-        utter.onend = () => stopSpeaking();
+        utter.onend = () => {
+          stopSpeaking();
+          if (liveModeRef.current) {
+            setAutoListenTrigger((n) => n + 1);
+          }
+        };
         utter.onerror = () => stopSpeaking();
         setSpeakingMessageId(msg.id);
         setTtsState('playing');
@@ -224,6 +240,9 @@ export default function App() {
 
         audio.onended = () => {
           stopSpeaking();
+          if (liveModeRef.current) {
+            setAutoListenTrigger((n) => n + 1);
+          }
         };
         audio.onerror = () => {
           stopSpeaking();
@@ -380,7 +399,7 @@ export default function App() {
           ),
         );
 
-        if (preferences.autoSpeak && accumulated) {
+        if ((preferences.autoSpeak || liveModeRef.current) && accumulated) {
           void speakMessage({
             id: assistantMsgId,
             role: 'assistant',
@@ -555,6 +574,7 @@ export default function App() {
     if (isStreaming) {
       abortControllerRef.current?.abort();
     }
+    setLiveMode(false);
     stopSpeaking();
     setBannerError(null);
     setActiveId(null);
@@ -565,6 +585,7 @@ export default function App() {
     if (isStreaming) {
       abortControllerRef.current?.abort();
     }
+    setLiveMode(false);
     stopSpeaking();
     setBannerError(null);
     setActiveId(id);
@@ -590,6 +611,7 @@ export default function App() {
     if (isStreaming) {
       abortControllerRef.current?.abort();
     }
+    setLiveMode(false);
     stopSpeaking();
     setConversations([]);
     setActiveId(null);
@@ -667,6 +689,33 @@ export default function App() {
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            {/* Gemini Live-style continuous voice button */}
+            <button
+              type="button"
+              onClick={() => {
+                unlockAudioPlayback();
+                if (liveMode) {
+                  setLiveMode(false);
+                  stopSpeaking();
+                } else {
+                  setLiveMode(true);
+                  setPreferences((p) => ({ ...p, autoSpeak: true }));
+                  setAutoListenTrigger((n) => n + 1);
+                }
+              }}
+              className={`inline-flex min-h-[44px] sm:min-h-[40px] items-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                liveMode
+                  ? 'border-rose-500/40 bg-rose-50 text-rose-700 dark:border-rose-500/40 dark:bg-rose-950/60 dark:text-rose-300'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800'
+              }`}
+              aria-pressed={liveMode}
+              aria-label="Toggle live voice conversation mode"
+              title="Hands-free live voice conversation"
+            >
+              <AudioLines className={`h-4 w-4 shrink-0 ${liveMode ? 'animate-pulse' : ''}`} />
+              <span>{liveMode ? 'Live: On' : 'Live'}</span>
+            </button>
+
             <button
               type="button"
               onClick={() => {
@@ -785,6 +834,8 @@ export default function App() {
           onUnlockAudio={unlockAudioPlayback}
           isStreaming={isStreaming}
           onVoiceError={(msg) => setBannerError(msg)}
+          liveMode={liveMode}
+          autoListenTrigger={autoListenTrigger}
         />
       </div>
     </div>

@@ -1,6 +1,8 @@
 import { ArrowUp, Check, Loader2, Mic, Square, X } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 
+const API_BASE = 'https://r-ai-7pnx.onrender.com';
+
 interface ComposerProps {
   input: string;
   onChangeInput: (val: string) => void;
@@ -9,6 +11,8 @@ interface ComposerProps {
   onUnlockAudio: () => void;
   isStreaming: boolean;
   onVoiceError: (message: string) => void;
+  liveMode: boolean;
+  autoListenTrigger: number;
 }
 
 interface SpeechRecognitionAlternativeLike {
@@ -65,6 +69,8 @@ export function Composer({
   onUnlockAudio,
   isStreaming,
   onVoiceError,
+  liveMode,
+  autoListenTrigger,
 }: ComposerProps) {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -74,6 +80,12 @@ export function Composer({
   const timerRef = useRef<number | null>(null);
   const shouldTranscribeRef = useRef(true);
   const speechTranscriptRef = useRef('');
+
+  // Silence detection refs for Gemini Live-style auto-stop
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const hasSpokenRef = useRef(false);
+  const lastSoundTimeRef = useRef(0);
 
   const [isRecording, setIsRecording] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
@@ -87,16 +99,20 @@ export function Composer({
     el.style.height = `${Math.min(el.scrollHeight, 168)}px`;
   }, [input]);
 
-  // Cleanup mic stream on unmount
-  useEffect(() => {
-    return () => {
-      if (timerRef.current) window.clearInterval(timerRef.current);
-      streamRef.current?.getTracks().forEach((t) => t.stop());
-      recognitionRef.current?.abort();
-    };
-  }, []);
+  const stopSilenceDetector = () => {
+    if (rafRef.current) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    if (audioCtxRef.current) {
+      void audioCtxRef.current.close().catch(() => {});
+      audioCtxRef.current = null;
+    }
+    hasSpokenRef.current = false;
+  };
 
   const stopTracks = () => {
+    stopSilenceDetector();
     if (timerRef.current) {
       window.clearInterval(timerRef.current);
       timerRef.current = null;
@@ -104,6 +120,14 @@ export function Composer({
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
   };
+
+  // Cleanup mic stream on unmount
+  useEffect(() => {
+    return () => {
+      stopTracks();
+      recognitionRef.current?.abort();
+    };
+  }, []);
 
   const transcribeBlob = async (blob: Blob, mimeType: string, hadExistingText: boolean) => {
     setIsTranscribing(true);
@@ -118,7 +142,7 @@ export function Composer({
         reader.readAsDataURL(blob);
       });
 
-      const response = await fetch('/api/transcribe', {
+      const response = await fetch(`${API_BASE}/api/transcribe`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -134,11 +158,13 @@ export function Composer({
 
       const transcript = (data.text || '').trim();
       if (!transcript) {
-        onVoiceError('No speech was detected. Please speak clearly close to your microphone.');
+        if (!liveMode) {
+          onVoiceError('No speech was detected. Please speak clearly close to your microphone.');
+        }
         return;
       }
 
-      if (!hadExistingText) {
+      if (!hadExistingText || liveMode) {
         onSend(transcript);
       } else {
         const combined = `${input.trim()} ${transcript}`.trim();
@@ -149,6 +175,64 @@ export function Composer({
       onVoiceError(err instanceof Error ? err.message : 'Voice transcription failed.');
     } finally {
       setIsTranscribing(false);
+    }
+  };
+
+  const finishRecording = () => {
+    onUnlockAudio();
+    shouldTranscribeRef.current = true;
+    stopSilenceDetector();
+    if (recognitionRef.current) {
+      recognitionRef.current.stop();
+      recognitionRef.current = null;
+      return;
+    }
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      mediaRecorderRef.current.stop();
+    }
+  };
+
+  const startSilenceDetector = (stream: MediaStream) => {
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const source = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 512;
+      source.connect(analyser);
+
+      const data = new Uint8Array(analyser.frequencyBinCount);
+      audioCtxRef.current = ctx;
+      hasSpokenRef.current = false;
+      lastSoundTimeRef.current = Date.now();
+
+      const checkVolume = () => {
+        if (!mediaRecorderRef.current || mediaRecorderRef.current.state !== 'recording') {
+          return;
+        }
+        analyser.getByteFrequencyData(data);
+        let sum = 0;
+        for (let i = 0; i < data.length; i += 1) {
+          sum += data[i];
+        }
+        const avg = sum / data.length;
+
+        if (avg > 18) {
+          hasSpokenRef.current = true;
+          lastSoundTimeRef.current = Date.now();
+        } else if (hasSpokenRef.current && Date.now() - lastSoundTimeRef.current > 1500) {
+          // User stopped speaking for ~1.5s -> auto send!
+          finishRecording();
+          return;
+        }
+
+        rafRef.current = requestAnimationFrame(checkVolume);
+      };
+
+      rafRef.current = requestAnimationFrame(checkVolume);
+    } catch {
+      // Ignore if AudioContext is blocked
     }
   };
 
@@ -166,7 +250,7 @@ export function Composer({
     const rec = new SpeechRec();
     rec.lang = 'hi-IN';
     rec.interimResults = true;
-    rec.continuous = true;
+    rec.continuous = !liveMode;
     speechTranscriptRef.current = '';
     shouldTranscribeRef.current = true;
 
@@ -184,7 +268,7 @@ export function Composer({
       setElapsedSec(0);
       if (ev.error === 'not-allowed') {
         onVoiceError('Microphone access was denied. Please allow microphone permission in your browser settings.');
-      } else if (ev.error !== 'aborted') {
+      } else if (ev.error !== 'aborted' && !liveMode) {
         onVoiceError('Voice recognition could not hear anything. Please try again.');
       }
     };
@@ -195,7 +279,7 @@ export function Composer({
       setElapsedSec(0);
       const finalText = speechTranscriptRef.current.trim();
       if (!shouldTranscribeRef.current || !finalText) return;
-      if (!hadExistingText) {
+      if (!hadExistingText || liveMode) {
         onSend(finalText);
       } else {
         onChangeInput(`${input.trim()} ${finalText}`.trim());
@@ -264,7 +348,9 @@ export function Composer({
         chunksRef.current = [];
 
         if (blob.size < 350) {
-          onVoiceError('Recording was too short. Please try again.');
+          if (!liveMode) {
+            onVoiceError('Recording was too short. Please try again.');
+          }
           return;
         }
         void transcribeBlob(blob, finalMime, hadExistingText);
@@ -274,6 +360,10 @@ export function Composer({
       recorder.start(250);
       setIsRecording(true);
       setElapsedSec(0);
+
+      if (liveMode) {
+        startSilenceDetector(stream);
+      }
 
       timerRef.current = window.setInterval(() => {
         setElapsedSec((prev) => {
@@ -295,8 +385,20 @@ export function Composer({
     }
   };
 
+  // Auto-start listening when liveMode triggers it
+  useEffect(() => {
+    if (liveMode && autoListenTrigger > 0 && !isRecording && !isTranscribing && !isStreaming) {
+      const t = window.setTimeout(() => {
+        void startRecording();
+      }, 300);
+      return () => window.clearTimeout(t);
+    }
+    return undefined;
+  }, [liveMode, autoListenTrigger]);
+
   const cancelRecording = () => {
     shouldTranscribeRef.current = false;
+    stopSilenceDetector();
     if (recognitionRef.current) {
       recognitionRef.current.abort();
       recognitionRef.current = null;
@@ -307,19 +409,6 @@ export function Composer({
       stopTracks();
       setIsRecording(false);
       setElapsedSec(0);
-    }
-  };
-
-  const finishRecording = () => {
-    onUnlockAudio();
-    shouldTranscribeRef.current = true;
-    if (recognitionRef.current) {
-      recognitionRef.current.stop();
-      recognitionRef.current = null;
-      return;
-    }
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
-      mediaRecorderRef.current.stop();
     }
   };
 
@@ -367,7 +456,7 @@ export function Composer({
                   />
                 </div>
                 <span className="truncate text-sm font-medium text-slate-700 dark:text-slate-200">
-                  Listening…
+                  {liveMode ? 'Live listening…' : 'Listening…'}
                 </span>
                 <span className="shrink-0 font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                   {formatSeconds(elapsedSec)}
