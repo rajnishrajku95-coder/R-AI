@@ -36,7 +36,7 @@ import {
 const SILENT_WAV_URI =
   'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
 
-const API_BASE = 'https://NEXAI-7pnx.onrender.com';
+const API_BASE = 'https://r-ai-7pnx.onrender.com';
 
 function createId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
