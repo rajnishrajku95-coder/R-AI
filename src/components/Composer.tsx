@@ -1,7 +1,7 @@
 import { ArrowUp, Check, Loader2, Mic, Square, X } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 
-const API_BASE = 'https://NEXAI-7pnx.onrender.com';
+const API_BASE = 'https://r-ai-7pnx.onrender.com';
 
 interface ComposerProps {
   input: string;
