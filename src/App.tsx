@@ -651,7 +651,7 @@ export default function App() {
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Clean responsive top bar */}
-        <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-2.5 backdrop-blur-sm dark:border-slate-800 dark:bg-slate-950/95 sm:px-5">
+        <header className="flex min-h-[3.5rem] shrink-0 items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-2.5 pt-10 pb-2 backdrop-blur-sm dark:border-slate-800 dark:bg-slate-950/95 sm:gap-3 sm:px-5">
           <div className="flex min-w-0 items-center gap-2">
             {/* Mobile menu button */}
             <button
