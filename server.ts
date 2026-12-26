@@ -257,7 +257,7 @@ async function startServer() {
 
     try {
       const interaction = await audioAi.interactions.create({
-        model: 'gemini-3.5-transcribe',
+        model: 'gemini-3.5-flash-lite',
         input: [
           {
             type: 'audio',
@@ -276,6 +276,7 @@ async function startServer() {
       const detectedLanguage = transcript ? detectLanguage(transcript) : 'en';
       res.json({ text: transcript, detectedLanguage });
     } catch (err) {
+      console.error('Transcribe error:', err);
       const formatted = formatGeminiError(err);
       res.status(formatted.status).json({ error: formatted.message });
     }
