@@ -243,7 +243,9 @@ async function startServer() {
       return;
     }
 
-    const cleanBase64 = body.audioBase64.replace(/^data:[^;]+;base64,/, '').trim();
+    const rawBase64 = body.audioBase64;
+const base64Part = rawBase64.includes(',') ? rawBase64.split(',').pop() ?? '' : rawBase64;
+const cleanBase64 = base64Part.replace(/\s+/g, '');
     if (!cleanBase64 || cleanBase64.length > 14_000_000) {
       res.status(400).json({ error: 'Audio recording is empty or too large.' });
       return;
