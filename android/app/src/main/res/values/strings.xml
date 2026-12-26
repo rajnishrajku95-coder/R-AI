@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">A-RI</string>
-    <string name="title_activity_main">A-RI</string>
+    <string name="app_name">NEXAI</string>
+    <string name="title_activity_main">NEXAI</string>
     <string name="package_name">com.rai.app</string>
     <string name="custom_url_scheme">com.rai.app</string>
 </resources>

@@ -1,9 +1,13 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'com.rai.app',
-  appName: 'A-RI',
-  webDir: 'dist'
+  appId: 'com.rajnish.rai',
+  appName: 'NEXAI',
+  webDir: 'dist',
+  server: {
+    url: 'https://r-ai-7pnx.onrender.com',
+    cleartext: true
+  }
 };
 
 export default config;

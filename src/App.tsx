@@ -36,7 +36,7 @@ import {
 const SILENT_WAV_URI =
   'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
 
-const API_BASE = 'https://r-ai-7pnx.onrender.com';
+const API_BASE = 'https://NEXAI-7pnx.onrender.com';
 
 function createId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -347,7 +347,7 @@ export default function App() {
             finalLang = parsed.detectedLanguage;
           }
         } else if (parsed.type === 'error') {
-          throw new Error(parsed.error || 'R-AI could not finish this reply.');
+          throw new Error(parsed.error || 'NEXAI could not finish this reply.');
         }
       };
 
@@ -418,7 +418,7 @@ export default function App() {
           return;
         }
 
-        const message = err instanceof Error ? err.message : 'Something went wrong reaching R-AI.';
+        const message = err instanceof Error ? err.message : 'Something went wrong reaching NEXAI.';
         updateConversationMessages(convId, (msgs) =>
           msgs.map((m) =>
             m.id === assistantMsgId
@@ -679,12 +679,12 @@ export default function App() {
             <div className={`flex min-w-0 items-center gap-2 ${desktopSidebarOpen ? 'lg:hidden' : ''}`}>
               <RaiLogo size={26} />
               <span className="font-display text-base font-bold text-slate-900 dark:text-white whitespace-nowrap">
-                R-AI
+                NEXAI
               </span>
             </div>
 
             <span className="hidden truncate text-sm font-medium text-slate-600 dark:text-slate-300 lg:inline">
-              {activeConversation ? activeConversation.title : 'R-AI · Hindi, English & Hinglish'}
+              {activeConversation ? activeConversation.title : 'NEXAI · Hindi, English & Hinglish'}
             </span>
           </div>
 
@@ -733,7 +733,7 @@ export default function App() {
               }`}
               aria-pressed={preferences.autoSpeak}
               aria-label="Toggle automatic voice replies"
-              title="Automatically read R-AI replies aloud"
+              title="Automatically read NEXAI replies aloud"
             >
               {preferences.autoSpeak ? (
                 <Volume2 className="h-4 w-4 shrink-0" />

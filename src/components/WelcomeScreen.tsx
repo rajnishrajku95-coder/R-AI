@@ -36,7 +36,7 @@ export function WelcomeScreen({ onSelectPrompt }: WelcomeScreenProps) {
           <RaiLogo size={54} />
         </div>
         <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl text-balance">
-          Namaste! I&apos;m R-AI
+          Namaste! I&apos;m NEXAI
         </h1>
         <p className="mx-auto mt-2.5 max-w-xl text-sm leading-relaxed text-slate-600 dark:text-slate-400 sm:text-base">
           Your friendly bilingual assistant. Type or speak in English, हिन्दी, or Hinglish — I&apos;ll automatically understand and reply in your language.

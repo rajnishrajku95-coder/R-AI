@@ -1,7 +1,7 @@
 import { ArrowUp, Check, Loader2, Mic, Square, X } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 
-const API_BASE = 'https://r-ai-7pnx.onrender.com';
+const API_BASE = 'https://NEXAI-7pnx.onrender.com';
 
 interface ComposerProps {
   input: string;
@@ -486,8 +486,8 @@ export function Composer({
                 value={input}
                 onChange={(e) => onChangeInput(e.target.value)}
                 onKeyDown={handleKeyDown}
-                placeholder="Ask R-AI in English, हिन्दी, or Hinglish…"
-                aria-label="Message R-AI"
+                placeholder="Ask NEXAI in English, हिन्दी, or Hinglish…"
+                aria-label="Message NEXAI"
                 className="max-h-[168px] min-h-[44px] flex-1 resize-none bg-transparent px-2.5 py-2.5 text-[16px] sm:text-[15px] leading-relaxed text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-slate-100 dark:placeholder:text-slate-500"
               />
 
@@ -534,7 +534,7 @@ export function Composer({
         </div>
 
         <p className="mt-2 hidden text-center text-xs text-slate-400 dark:text-slate-500 sm:block">
-          R-AI automatically detects English, हिन्दी, and Hinglish · Chat history is saved in your browser
+          NEXAI automatically detects English, हिन्दी, and Hinglish · Chat history is saved in your browser
         </p>
       </div>
     </div>
