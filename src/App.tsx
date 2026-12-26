@@ -35,6 +35,7 @@ import {
 const SILENT_WAV_URI =
   'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
 
+const API_BASE = 'https://r-ai-7pnx.onrender.com';
 function createId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID();
@@ -194,7 +195,7 @@ export default function App() {
       setBlockedMessageId(null);
 
       try {
-        const res = await fetch('http://192.168.31.153:3000/api/tts', {
+        const res = await fetch(`${API_BASE}/api/tts`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -332,7 +333,7 @@ export default function App() {
       };
 
       try {
-        const response = await fetch('/api/chat', {
+        const response = await fetch(`${API_BASE}/api/chat`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ messages: historyForApi }),
