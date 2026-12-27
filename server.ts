@@ -57,7 +57,7 @@ async function startServer() {
     next();
   });
 
-  app.use(express.json({ limit: '15mb' }));
+  app.use(express.json({ limit: '20mb' }));
   app.use(
     (
       err: unknown,
@@ -85,7 +85,11 @@ async function startServer() {
       return;
     }
 
-    const body = req.body as { messages?: unknown };
+    const body = req.body as {
+  messages?: any[];
+  imageBase64?: string;
+  mimeType?: string;
+};
     if (!body || !Array.isArray(body.messages) || body.messages.length === 0) {
       res.status(400).json({ error: 'Messages array is required.' });
       return;
@@ -128,13 +132,42 @@ async function startServer() {
     const latestUserMessage = sanitizedMessages[sanitizedMessages.length - 1].content;
     const userLang = detectLanguage(latestUserMessage);
 
+    // Agar image aayi hai toh uska base64 prefix saaf karein
+    const rawImage = typeof body.imageBase64 === 'string' ? body.imageBase64 : '';
+    const imagePart = rawImage.includes(',') ? rawImage.split(',').pop() ?? '' : rawImage;
+    const cleanImageBase64 = imagePart.replace(/\s+/g, '');
+    const imageMime =
+      typeof body.mimeType === 'string' && body.mimeType.startsWith('image/')
+        ? body.mimeType.split(';')[0].trim().toLowerCase()
+        : '';
+
+    const hasImage = Boolean(cleanImageBase64 && imageMime);
+
+    // User ka latest content banayein (text + optional image)
+    const latestContentParts: Array<
+      | { type: 'text'; text: string }
+      | { type: 'image'; data: string; mime_type: string }
+    > = [];
+
+    if (hasImage) {
+      latestContentParts.push({
+        type: 'image',
+        data: cleanImageBase64,
+        mime_type: imageMime,
+      });
+    }
+    latestContentParts.push({ type: 'text', text: latestUserMessage });
+
     const interactionInput =
-      sanitizedMessages.length === 1
+      sanitizedMessages.length === 1 && !hasImage
         ? latestUserMessage
-        : sanitizedMessages.map((msg) => ({
-            type: msg.role === 'user' ? ('user_input' as const) : ('model_output' as const),
-            content: [{ type: 'text' as const, text: msg.content }],
-          }));
+        : sanitizedMessages.map((msg, idx) => {
+            const isLastUserMessage = idx === sanitizedMessages.length - 1 && msg.role === 'user';
+            return {
+              type: msg.role === 'user' ? ('user_input' as const) : ('model_output' as const),
+              content: isLastUserMessage ? latestContentParts : [{ type: 'text' as const, text: msg.content }],
+            };
+          });
 
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-transform');

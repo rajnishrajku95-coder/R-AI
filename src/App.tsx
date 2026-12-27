@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChatMessage } from './components/ChatMessage.tsx';
-import { Composer } from './components/Composer.tsx';
+import { Composer, type SelectedImage } from './components/Composer.tsx';
 import { RaiLogo } from './components/RaiLogo.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
 import { WelcomeScreen } from './components/WelcomeScreen.tsx';
@@ -308,6 +308,7 @@ export default function App() {
       convId: string,
       historyForApi: Array<{ role: 'user' | 'assistant'; content: string }>,
       assistantMsgId: string,
+      image?: SelectedImage | null,
     ) => {
       const controller = new AbortController();
       abortControllerRef.current = controller;
@@ -355,7 +356,10 @@ export default function App() {
         const response = await fetch(`${API_BASE}/api/chat`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ messages: historyForApi }),
+          body: JSON.stringify({
+            messages: historyForApi,
+            ...(image ? { imageBase64: image.base64, mimeType: image.mimeType } : {}),
+          }),
           signal: controller.signal,
         });
 
@@ -443,8 +447,8 @@ export default function App() {
   );
 
   const handleSend = useCallback(
-    async (textOverride?: string) => {
-      const text = (textOverride ?? input).trim();
+    async (textOverride?: string, image?: SelectedImage | null) => {
+      const text = (textOverride ?? input).trim() || (image ? 'Is image mein kya hai? Detail mein batayein.' : '');
       if (!text || isStreaming) return;
 
       unlockAudioPlayback();
@@ -507,7 +511,7 @@ export default function App() {
       }
 
       window.setTimeout(() => scrollToBottom(true), 40);
-      await streamReply(targetConvId, historyForApi, assistantMsgId);
+      await streamReply(targetConvId, historyForApi, assistantMsgId, image);
     },
     [
       activeConversation,
@@ -829,7 +833,7 @@ export default function App() {
         <Composer
           input={input}
           onChangeInput={setInput}
-          onSend={(override) => void handleSend(override)}
+          onSend={(override, image) => void handleSend(override, image)}
           onStopStreaming={handleStopStreaming}
           onUnlockAudio={unlockAudioPlayback}
           isStreaming={isStreaming}

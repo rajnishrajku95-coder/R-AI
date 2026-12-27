@@ -1,12 +1,18 @@
-import { ArrowUp, Check, Loader2, Mic, Square, X } from 'lucide-react';
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { ArrowUp, Check, ImagePlus, Loader2, Mic, Square, X } from 'lucide-react';
+import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
 
 const API_BASE = 'https://r-ai-7pnx.onrender.com';
+
+export interface SelectedImage {
+  base64: string;
+  mimeType: string;
+  preview: string;
+}
 
 interface ComposerProps {
   input: string;
   onChangeInput: (val: string) => void;
-  onSend: (textOverride?: string) => void;
+  onSend: (textOverride?: string, image?: SelectedImage | null) => void;
   onStopStreaming: () => void;
   onUnlockAudio: () => void;
   isStreaming: boolean;
@@ -73,6 +79,7 @@ export function Composer({
   autoListenTrigger,
 }: ComposerProps) {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const recognitionRef = useRef<SpeechRecognitionInstanceLike | null>(null);
@@ -90,6 +97,7 @@ export function Composer({
   const [isRecording, setIsRecording] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
+  const [selectedImage, setSelectedImage] = useState<SelectedImage | null>(null);
 
   // Auto-resize textarea
   useEffect(() => {
@@ -129,6 +137,46 @@ export function Composer({
     };
   }, []);
 
+  const handleImageSelect = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      onVoiceError('Please select a valid image file (JPG, PNG, etc.).');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      if (!result) return;
+      const base64Data = result.includes(',') ? result.split(',')[1] : result;
+      setSelectedImage({
+        base64: base64Data,
+        mimeType: file.type,
+        preview: result,
+      });
+    };
+    reader.readAsDataURL(file);
+
+    // Same photo dubara select kar sake isliye reset
+    e.target.value = '';
+  };
+
+  const clearSelectedImage = () => {
+    setSelectedImage(null);
+  };
+
+  const handleSendClick = () => {
+    if (isStreaming || isTranscribing) return;
+    if (!input.trim() && !selectedImage) return;
+
+    onUnlockAudio();
+    const textToSend = input.trim() || (selectedImage ? 'Is image mein kya hai? Detail mein batayein.' : '');
+    onSend(textToSend, selectedImage);
+    setSelectedImage(null);
+  };
+
   const transcribeBlob = async (blob: Blob, mimeType: string, hadExistingText: boolean) => {
     setIsTranscribing(true);
     try {
@@ -165,7 +213,8 @@ export function Composer({
       }
 
       if (!hadExistingText || liveMode) {
-        onSend(transcript);
+        onSend(transcript, selectedImage);
+        setSelectedImage(null);
       } else {
         const combined = `${input.trim()} ${transcript}`.trim();
         onChangeInput(combined);
@@ -222,7 +271,6 @@ export function Composer({
           hasSpokenRef.current = true;
           lastSoundTimeRef.current = Date.now();
         } else if (hasSpokenRef.current && Date.now() - lastSoundTimeRef.current > 1500) {
-          // User stopped speaking for ~1.5s -> auto send!
           finishRecording();
           return;
         }
@@ -280,7 +328,8 @@ export function Composer({
       const finalText = speechTranscriptRef.current.trim();
       if (!shouldTranscribeRef.current || !finalText) return;
       if (!hadExistingText || liveMode) {
-        onSend(finalText);
+        onSend(finalText, selectedImage);
+        setSelectedImage(null);
       } else {
         onChangeInput(`${input.trim()} ${finalText}`.trim());
       }
@@ -415,19 +464,47 @@ export function Composer({
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      if (!isStreaming && !isTranscribing && input.trim()) {
-        onUnlockAudio();
-        onSend();
-      }
+      handleSendClick();
     }
   };
 
-  const canSend = input.trim().length > 0 && !isStreaming && !isTranscribing;
+  const canSend = (input.trim().length > 0 || Boolean(selectedImage)) && !isStreaming && !isTranscribing;
 
   return (
     <div className="shrink-0 bg-gradient-to-t from-white via-white to-white/80 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:from-slate-950 dark:via-slate-950 dark:to-slate-950/80 sm:px-6 sm:pb-5">
       <div className="mx-auto max-w-3xl">
+        {/* Hidden file input for gallery/camera */}
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          onChange={handleImageSelect}
+          className="hidden"
+        />
+
         <div className="rounded-2xl border border-slate-200 bg-white shadow-sm transition-colors focus-within:border-teal-600/70 dark:border-slate-800 dark:bg-slate-900 dark:focus-within:border-teal-500/70">
+          {/* Selected image preview */}
+          {selectedImage && !isRecording && !isTranscribing && (
+            <div className="flex items-center gap-2 px-3 pt-2.5">
+              <div className="relative inline-block">
+                <img
+                  src={selectedImage.preview}
+                  alt="Selected preview"
+                  className="h-16 w-16 rounded-xl border border-slate-200 object-cover dark:border-slate-700"
+                />
+                <button
+                  type="button"
+                  onClick={clearSelectedImage}
+                  className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-slate-900 text-white shadow hover:bg-red-600 dark:bg-slate-100 dark:text-slate-900"
+                  aria-label="Remove image"
+                  title="Remove image"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+            </div>
+          )}
+
           {isRecording ? (
             <div className="flex min-h-[60px] items-center justify-between gap-2 px-2.5 py-2 sm:gap-3 sm:px-3">
               <button
@@ -480,6 +557,17 @@ export function Composer({
             </div>
           ) : (
             <div className="flex items-end gap-1.5 p-2">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={isStreaming}
+                className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl text-slate-500 transition-colors hover:bg-slate-100 hover:text-teal-700 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-teal-600 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-teal-400"
+                aria-label="Upload photo"
+                title="Upload photo"
+              >
+                <ImagePlus className="h-5 w-5" />
+              </button>
+
               <textarea
                 ref={textareaRef}
                 rows={1}
@@ -488,7 +576,7 @@ export function Composer({
                 onKeyDown={handleKeyDown}
                 placeholder="Ask NEXAI in English, हिन्दी, or Hinglish…"
                 aria-label="Message NEXAI"
-                className="max-h-[168px] min-h-[44px] flex-1 resize-none bg-transparent px-2.5 py-2.5 text-[16px] sm:text-[15px] leading-relaxed text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-slate-100 dark:placeholder:text-slate-500"
+                className="max-h-[168px] min-h-[44px] flex-1 resize-none bg-transparent px-1.5 py-2.5 text-[16px] sm:text-[15px] leading-relaxed text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-slate-100 dark:placeholder:text-slate-500"
               />
 
               <div className="flex shrink-0 items-center gap-1">
@@ -516,10 +604,7 @@ export function Composer({
                 ) : (
                   <button
                     type="button"
-                    onClick={() => {
-                      onUnlockAudio();
-                      onSend();
-                    }}
+                    onClick={handleSendClick}
                     disabled={!canSend}
                     className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl bg-teal-700 text-white transition-colors hover:bg-teal-800 active:scale-[0.97] disabled:bg-slate-200 disabled:text-slate-400 focus-visible:outline-2 focus-visible:outline-teal-600 dark:bg-teal-600 dark:hover:bg-teal-500 dark:disabled:bg-slate-800 dark:disabled:text-slate-600"
                     aria-label="Send message"
