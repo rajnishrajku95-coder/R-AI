@@ -4,6 +4,7 @@ import express, { type Request, type Response } from 'express';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { InferenceClient } from '@huggingface/inference';
 import {
   ai,
   audioAi,
@@ -172,27 +173,27 @@ async function startServer() {
           throw new Error('HF_TOKEN Render environment variables mein set nahi hai.');
         }
 
-        const hfResponse = await fetch(
-          'https://router.huggingface.co/hf-inference/models/stabilityai/sdxl-turbo',
-          {
-            method: 'POST',
-            headers: {
-              Authorization: `Bearer ${hfToken}`,
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({ inputs: cleanPrompt }),
-          },
-        );
+        const client = new InferenceClient(hfToken);
 
-        if (!hfResponse.ok) {
-          const errText = await hfResponse.text();
-          throw new Error(`HF Error (${hfResponse.status}): ${errText}`);
+       const imageResult: unknown = await client.textToImage({
+          provider: 'fal-ai',
+          model: 'krea/Krea-2-Turbo',
+          inputs: cleanPrompt,
+          parameters: { num_inference_steps: 5 },
+        });
+
+        let dataUrl = '';
+        if (typeof imageResult === 'string') {
+          dataUrl = imageResult.startsWith('data:')
+            ? imageResult
+            : `data:image/jpeg;base64,${imageResult}`;
+        } else {
+          const blob = imageResult as Blob;
+          const arrayBuffer = await blob.arrayBuffer();
+          const base64Image = Buffer.from(arrayBuffer).toString('base64');
+          const mimeType = blob.type || 'image/jpeg';
+          dataUrl = `data:${mimeType};base64,${base64Image}`;
         }
-
-        const arrayBuffer = await hfResponse.arrayBuffer();
-        const base64Image = Buffer.from(arrayBuffer).toString('base64');
-        const mimeType = hfResponse.headers.get('content-type') || 'image/jpeg';
-        const dataUrl = `data:${mimeType};base64,${base64Image}`;
 
         sendEvent({
           type: 'delta',
