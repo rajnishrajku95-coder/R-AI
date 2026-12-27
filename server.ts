@@ -4,7 +4,6 @@ import express, { type Request, type Response } from 'express';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { InferenceClient } from '@huggingface/inference';
 import {
   ai,
   audioAi,
@@ -168,32 +167,38 @@ async function startServer() {
             )
             .trim() || latestUserMessage;
 
-        const hfToken = process.env.HF_TOKEN;
-        if (!hfToken) {
-          throw new Error('HF_TOKEN Render environment variables mein set nahi hai.');
+        const cfAccountId = process.env.CF_ACCOUNT_ID;
+        const cfApiToken = process.env.CF_API_TOKEN;
+        if (!cfAccountId || !cfApiToken) {
+          throw new Error('CF_ACCOUNT_ID ya CF_API_TOKEN Render mein set nahi hai.');
         }
 
-        const client = new InferenceClient(hfToken);
+        const cfResponse = await fetch(
+          `https://api.cloudflare.com/client/v4/accounts/${cfAccountId}/ai/run/@cf/black-forest-labs/flux-1-schnell`,
+          {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${cfApiToken}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ prompt: cleanPrompt }),
+          },
+        );
 
-       const imageResult: unknown = await client.textToImage({
-          provider: 'fal-ai',
-          model: 'krea/Krea-2-Turbo',
-          inputs: cleanPrompt,
-          parameters: { num_inference_steps: 5 },
-        });
-
-        let dataUrl = '';
-        if (typeof imageResult === 'string') {
-          dataUrl = imageResult.startsWith('data:')
-            ? imageResult
-            : `data:image/jpeg;base64,${imageResult}`;
-        } else {
-          const blob = imageResult as Blob;
-          const arrayBuffer = await blob.arrayBuffer();
-          const base64Image = Buffer.from(arrayBuffer).toString('base64');
-          const mimeType = blob.type || 'image/jpeg';
-          dataUrl = `data:${mimeType};base64,${base64Image}`;
+        if (!cfResponse.ok) {
+          const errText = await cfResponse.text();
+          throw new Error(`Cloudflare Error (${cfResponse.status}): ${errText}`);
         }
+
+        const data = (await cfResponse.json()) as {
+          result?: { image?: string };
+        };
+        const base64Image = data?.result?.image;
+        if (!base64Image) {
+          throw new Error('Image generate nahi hui, kripya dubara try karein.');
+        }
+
+        const dataUrl = `data:image/jpeg;base64,${base64Image}`;
 
         sendEvent({
           type: 'delta',
