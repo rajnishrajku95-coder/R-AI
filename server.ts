@@ -164,7 +164,8 @@ async function startServer() {
           .trim() || latestUserMessage;
 
         const encodedPrompt = encodeURIComponent(cleanPrompt);
-        const imageUrl = `https://image.pollinations.ai/prompt/${encodedPrompt}?width=768&height=768&nologo=true`;
+        const randomSeed = Math.floor(Math.random() * 1000000);
+        const imageUrl = `https://image.pollinations.ai/prompt/${encodedPrompt}?width=768&height=768&nologo=true&seed=${randomSeed}`;
 
         // Image ko download karke base64 mein badlein ya seedha URL bhej dein
         sendEvent({
