@@ -276,47 +276,57 @@ async function startServer() {
     };
 
     try {
-      let fullReply = '';
-      try {
-        fullReply = await runChatStream('gemini-3.5-flash-lite');
-      } catch (primaryErr) {
-        const errObj =
-          typeof primaryErr === 'object' && primaryErr !== null
-            ? (primaryErr as { statusCode?: number; status?: number; name?: string })
-            : null;
-        const statusCode = errObj?.statusCode ?? errObj?.status;
-        if (
-       statusCode === 503 ||
-       statusCode === 429 ||
-       statusCode === 500 ||
-       errObj?.name === 'AbortError' ||
-       errObj?.name === 'RequestTimeoutError' ||
-       errObj?.name === 'APIConnectionTimeoutError'
-     ) {
-       fullReply = await runChatStream('gemini-3.5-flash-lite');
-     
-        } else {
-          throw primaryErr;
-        }
-      }
+        const cleanPrompt = latestUserMessage
+          .replace(/photo banao|image banao|picture banao|tasveer banao|create an image of|create image|generate image|generate an image of|ek /gi, '')
+          .trim() || latestUserMessage;
 
-      if (!clientClosed) {
-        const replyLang = fullReply ? detectLanguage(fullReply) : userLang;
+        const hfToken = process.env.HF_TOKEN;
+        if (!hfToken) {
+          throw new Error('HF_TOKEN Render environment variables mein set nahi hai.');
+        }
+
+        const hfResponse = await fetch(
+          'https://api-inference.huggingface.co/models/black-forest-labs/FLUX.1-schnell',
+          {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${hfToken}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ inputs: cleanPrompt }),
+          },
+        );
+
+        if (!hfResponse.ok) {
+          const errText = await hfResponse.text();
+          throw new Error(`HF Error (${hfResponse.status}): ${errText}`);
+        }
+
+        const arrayBuffer = await hfResponse.arrayBuffer();
+        const base64Image = Buffer.from(arrayBuffer).toString('base64');
+        const mimeType = hfResponse.headers.get('content-type') || 'image/jpeg';
+        const dataUrl = `data:${mimeType};base64,${base64Image}`;
+
+        sendEvent({
+          type: 'delta',
+          text: `![Generated Image](${dataUrl})\n\nYeh lijiye aapki HD photo!`,
+        });
         sendEvent({
           type: 'done',
-          detectedLanguage: replyLang,
+          detectedLanguage: userLang,
           userLanguage: userLang,
         });
         res.end();
-      }
-    } catch (err) {
-      console.error('Gemini chat error:', err);
-      const formatted = formatGeminiError(err);
-      sendEvent({ type: 'error', error: formatted.message, status: formatted.status });
-      if (!res.writableEnded) {
+        return;
+      } catch (err: any) {
+        console.error('Image Generation Error:', err);
+        sendEvent({
+          type: 'error',
+          error: `Photo Error: ${err?.message || 'Kripya dubara koshish karein.'}`,
+        });
         res.end();
+        return;
       }
-    }
   });
 
   app.post('/api/transcribe', async (req: Request, res: Response) => {
