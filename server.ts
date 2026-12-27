@@ -117,11 +117,17 @@ async function startServer() {
       if (!trimmed) {
         continue;
       }
-      if (trimmed.length > 20000) {
+
+      const cleanedContent =
+        item.role === 'assistant' && trimmed.includes('data:image/')
+          ? trimmed.replace(/!\[Generated Image\]\(data:image\/[^)]+\)/g, '[Generated Image]')
+          : trimmed;
+
+      if (cleanedContent.length > 20000) {
         res.status(400).json({ error: 'Message exceeds maximum allowed length.' });
         return;
       }
-      sanitizedMessages.push({ role: item.role, content: trimmed });
+      sanitizedMessages.push({ role: item.role, content: cleanedContent });
     }
 
     if (sanitizedMessages.length === 0 || sanitizedMessages[sanitizedMessages.length - 1].role !== 'user') {
