@@ -1,4 +1,4 @@
-import { Check, Copy } from 'lucide-react';
+import { Check, Copy, Download } from 'lucide-react';
 import { Fragment, useState, type ReactNode } from 'react';
 
 interface MarkdownRendererProps {
@@ -6,6 +6,9 @@ interface MarkdownRendererProps {
 }
 
 function isSafeUrl(url: string): boolean {
+  if (url.startsWith('data:image/')) {
+    return true;
+  }
   try {
     const parsed = new URL(url, 'https://example.com');
     return parsed.protocol === 'http:' || parsed.protocol === 'https:' || parsed.protocol === 'mailto:';
@@ -50,7 +53,8 @@ function CodeBlock({ language, code }: { language: string; code: string }) {
 
 function renderInline(text: string, keyPrefix: string): ReactNode[] {
   const tokens: ReactNode[] = [];
-  const pattern = /(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`|\[[^\]]+\]\([^)]+\))/g;
+  // Image pattern ![alt](url) ko sabse pehle add kiya hai
+  const pattern = /(!\[[^\]]*\]\([^)]+\)|\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`|\[[^\]]+\]\([^)]+\))/g;
   let lastIndex = 0;
   let match: RegExpExecArray | null;
   let idx = 0;
@@ -63,7 +67,38 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
     const token = match[0];
     const key = `${keyPrefix}-${idx++}`;
 
-    if (token.startsWith('**') && token.endsWith('**')) {
+    if (token.startsWith('![')) {
+      const imgMatch = /^!\[([^\]]*)\]\(([^)]+)\)$/.exec(token);
+      if (imgMatch && isSafeUrl(imgMatch[2])) {
+        const altText = imgMatch[1] || 'Generated Image';
+        const imgSrc = imgMatch[2];
+        tokens.push(
+          <div key={key} className="my-2.5 overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 shadow-sm dark:border-slate-700 dark:bg-slate-900">
+            <img
+              src={imgSrc}
+              alt={altText}
+              className="max-h-[420px] w-full max-w-md object-cover"
+              loading="lazy"
+            />
+            <div className="flex items-center justify-between border-t border-slate-200 px-3 py-2 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+              <span className="truncate">{altText}</span>
+              <a
+                href={imgSrc}
+                target="_blank"
+                rel="noopener noreferrer"
+                download="nexai-image.png"
+                className="inline-flex items-center gap-1 font-medium text-teal-600 hover:underline dark:text-teal-400"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Open / Save</span>
+              </a>
+            </div>
+          </div>,
+        );
+      } else {
+        tokens.push(token);
+      }
+    } else if (token.startsWith('**') && token.endsWith('**')) {
       tokens.push(
         <strong key={key} className="font-semibold text-slate-900 dark:text-white">
           {token.slice(2, -2)}
@@ -184,7 +219,7 @@ function renderTextBlocks(segment: string, baseKey: string): ReactNode[] {
       continue;
     }
 
-    // Blockquote (clean hairline border, no thick left accent cliché)
+    // Blockquote
     if (/^>\s?/.test(line)) {
       const quoteLines: string[] = [];
       while (i < lines.length && /^>\s?/.test(lines[i])) {
@@ -206,7 +241,7 @@ function renderTextBlocks(segment: string, baseKey: string): ReactNode[] {
       continue;
     }
 
-    // Paragraph (collect consecutive regular lines)
+    // Paragraph
     const paraLines: string[] = [];
     while (
       i < lines.length &&
@@ -221,14 +256,14 @@ function renderTextBlocks(segment: string, baseKey: string): ReactNode[] {
     }
 
     elements.push(
-      <p key={`${baseKey}-p-${i}`} className="my-2 leading-[1.7] first:mt-0 last:mb-0">
+      <div key={`${baseKey}-p-${i}`} className="my-2 leading-[1.7] first:mt-0 last:mb-0">
         {paraLines.map((pl, idx) => (
           <Fragment key={`${baseKey}-pl-${idx}`}>
             {idx > 0 && <br />}
             {renderInline(pl, `${baseKey}-pli-${i}-${idx}`)}
           </Fragment>
         ))}
-      </p>,
+      </div>,
     );
   }
 
