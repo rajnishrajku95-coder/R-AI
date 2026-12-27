@@ -86,10 +86,10 @@ async function startServer() {
     }
 
     const body = req.body as {
-  messages?: any[];
-  imageBase64?: string;
-  mimeType?: string;
-};
+      messages?: any[];
+      imageBase64?: string;
+      mimeType?: string;
+    };
     if (!body || !Array.isArray(body.messages) || body.messages.length === 0) {
       res.status(400).json({ error: 'Messages array is required.' });
       return;
@@ -131,7 +131,8 @@ async function startServer() {
 
     const latestUserMessage = sanitizedMessages[sanitizedMessages.length - 1].content;
     const userLang = detectLanguage(latestUserMessage);
-// Check karein ki user ne photo banane ko kaha hai ya nahi
+
+    // Check karein ki user ne photo banane ko kaha hai ya nahi
     const isImageRequest = (text: string) => {
       const lower = text.toLowerCase();
       return (
@@ -158,19 +159,44 @@ async function startServer() {
       };
 
       try {
-        // User ke prompt ko clean karke image URL banayein
-        const cleanPrompt = latestUserMessage
-          .replace(/photo banao|image banao|picture banao|tasveer banao|create an image of|create image|generate image|generate an image of|ek /gi, '')
-          .trim() || latestUserMessage;
+        const cleanPrompt =
+          latestUserMessage
+            .replace(
+              /photo banao|image banao|picture banao|tasveer banao|create an image of|create image|generate image|generate an image of|ek /gi,
+              '',
+            )
+            .trim() || latestUserMessage;
 
-        const encodedPrompt = encodeURIComponent(cleanPrompt);
-        const randomSeed = Math.floor(Math.random() * 1000000);
-        const imageUrl = `https://image.FLUX.1-schnell/prompt/${encodedPrompt}?width=768&height=768&nologo=true&seed=${randomSeed}`;
+        const hfToken = process.env.HF_TOKEN;
+        if (!hfToken) {
+          throw new Error('HF_TOKEN Render environment variables mein set nahi hai.');
+        }
 
-        // Image ko download karke base64 mein badlein ya seedha URL bhej dein
+        const hfResponse = await fetch(
+          'https://api-inference.huggingface.co/models/black-forest-labs/FLUX.1-schnell',
+          {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${hfToken}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ inputs: cleanPrompt }),
+          },
+        );
+
+        if (!hfResponse.ok) {
+          const errText = await hfResponse.text();
+          throw new Error(`HF Error (${hfResponse.status}): ${errText}`);
+        }
+
+        const arrayBuffer = await hfResponse.arrayBuffer();
+        const base64Image = Buffer.from(arrayBuffer).toString('base64');
+        const mimeType = hfResponse.headers.get('content-type') || 'image/jpeg';
+        const dataUrl = `data:${mimeType};base64,${base64Image}`;
+
         sendEvent({
           type: 'delta',
-          text: `![Generated Image](${imageUrl})\n\nYeh lijiye aapki photo!`,
+          text: `![Generated Image](${dataUrl})\n\nYeh lijiye aapki HD photo!`,
         });
         sendEvent({
           type: 'done',
@@ -179,17 +205,18 @@ async function startServer() {
         });
         res.end();
         return;
-      } catch (err) {
+      } catch (err: any) {
         console.error('Image Generation Error:', err);
         sendEvent({
           type: 'error',
-          error: 'Photo banane mein samasya aayi. Kripya dubara koshish karein.',
+          error: `Photo Error: ${err?.message || 'Kripya dubara koshish karein.'}`,
         });
         res.end();
         return;
       }
     }
-    // Agar image aayi hai toh uska base64 prefix saaf karein
+
+    // Agar image upload hui hai toh uska base64 prefix saaf karein
     const rawImage = typeof body.imageBase64 === 'string' ? body.imageBase64 : '';
     const imagePart = rawImage.includes(',') ? rawImage.split(',').pop() ?? '' : rawImage;
     const cleanImageBase64 = imagePart.replace(/\s+/g, '');
@@ -200,7 +227,6 @@ async function startServer() {
 
     const hasImage = Boolean(cleanImageBase64 && imageMime);
 
-    // User ka latest content banayein (text + optional image)
     const latestContentParts: Array<
       | { type: 'text'; text: string }
       | { type: 'image'; data: string; mime_type: string }
@@ -276,57 +302,31 @@ async function startServer() {
     };
 
     try {
-        const cleanPrompt = latestUserMessage
-          .replace(/photo banao|image banao|picture banao|tasveer banao|create an image of|create image|generate image|generate an image of|ek /gi, '')
-          .trim() || latestUserMessage;
-
-        const hfToken = process.env.HF_TOKEN;
-        if (!hfToken) {
-          throw new Error('HF_TOKEN Render environment variables mein set nahi hai.');
+      let fullReply = '';
+      try {
+        fullReply = await runChatStream('gemini-4-hydrogen');
+      } catch (primaryErr) {
+        console.warn('Primary model failed, falling back to gemini-3.5-flash-lite:', primaryErr);
+        if (!clientClosed) {
+          fullReply = await runChatStream('gemini-3.5-flash-lite');
         }
+      }
 
-        const hfResponse = await fetch(
-          'https://api-inference.huggingface.co/models/black-forest-labs/FLUX.1-schnell',
-          {
-            method: 'POST',
-            headers: {
-              Authorization: `Bearer ${hfToken}`,
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({ inputs: cleanPrompt }),
-          },
-        );
-
-        if (!hfResponse.ok) {
-          const errText = await hfResponse.text();
-          throw new Error(`HF Error (${hfResponse.status}): ${errText}`);
-        }
-
-        const arrayBuffer = await hfResponse.arrayBuffer();
-        const base64Image = Buffer.from(arrayBuffer).toString('base64');
-        const mimeType = hfResponse.headers.get('content-type') || 'image/jpeg';
-        const dataUrl = `data:${mimeType};base64,${base64Image}`;
-
-        sendEvent({
-          type: 'delta',
-          text: `![Generated Image](${dataUrl})\n\nYeh lijiye aapki HD photo!`,
-        });
+      if (!clientClosed) {
+        const detectedLanguage = fullReply ? detectLanguage(fullReply) : userLang;
         sendEvent({
           type: 'done',
-          detectedLanguage: userLang,
+          detectedLanguage,
           userLanguage: userLang,
         });
-        res.end();
-        return;
-      } catch (err: any) {
-        console.error('Image Generation Error:', err);
-        sendEvent({
-          type: 'error',
-          error: `Photo Error: ${err?.message || 'Kripya dubara koshish karein.'}`,
-        });
-        res.end();
-        return;
       }
+      res.end();
+    } catch (err) {
+      console.error('Chat error:', err);
+      const formatted = formatGeminiError(err);
+      sendEvent({ type: 'error', error: formatted.message });
+      res.end();
+    }
   });
 
   app.post('/api/transcribe', async (req: Request, res: Response) => {
@@ -344,8 +344,8 @@ async function startServer() {
     }
 
     const rawBase64 = body.audioBase64;
-const base64Part = rawBase64.includes(',') ? rawBase64.split(',').pop() ?? '' : rawBase64;
-const cleanBase64 = base64Part.replace(/\s+/g, '');
+    const base64Part = rawBase64.includes(',') ? rawBase64.split(',').pop() ?? '' : rawBase64;
+    const cleanBase64 = base64Part.replace(/\s+/g, '');
     if (!cleanBase64 || cleanBase64.length > 14_000_000) {
       res.status(400).json({ error: 'Audio recording is empty or too large.' });
       return;
