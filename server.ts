@@ -131,7 +131,70 @@ async function startServer() {
 
     const latestUserMessage = sanitizedMessages[sanitizedMessages.length - 1].content;
     const userLang = detectLanguage(latestUserMessage);
+// Check karein ki user ne photo banane ko kaha hai ya nahi
+    const isImageRequest = (text: string) => {
+      const lower = text.toLowerCase();
+      return (
+        lower.includes('photo banao') ||
+        lower.includes('image banao') ||
+        lower.includes('picture banao') ||
+        lower.includes('tasveer banao') ||
+        lower.includes('create an image') ||
+        lower.includes('create image') ||
+        lower.includes('generate image') ||
+        lower.includes('generate an image') ||
+        lower.includes('draw ')
+      );
+    };
 
+    if (isImageRequest(latestUserMessage)) {
+      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-transform');
+      res.setHeader('Connection', 'keep-alive');
+      res.flushHeaders?.();
+
+      const sendEvent = (payload: Record<string, unknown>) => {
+        res.write(`data: ${JSON.stringify(payload)}\n\n`);
+      };
+
+      try {
+        const imageResponse = await ai.models.generateImages({
+          model: 'imagen-3.0-generate-002',
+          prompt: latestUserMessage,
+          config: {
+            numberOfImages: 1,
+            outputMimeType: 'image/jpeg',
+            aspectRatio: '1:1',
+          },
+        });
+
+        const imgBase64 = imageResponse.generatedImages?.[0]?.image?.imageBytes;
+        if (!imgBase64) {
+          throw new Error('Image generate nahi ho saki.');
+        }
+
+        const dataUrl = `data:image/jpeg;base64,${imgBase64}`;
+        sendEvent({
+          type: 'delta',
+          text: `![Generated Image](${dataUrl})\n\nYeh lijiye aapki photo!`,
+        });
+        sendEvent({
+          type: 'done',
+          detectedLanguage: userLang,
+          userLanguage: userLang,
+        });
+        res.end();
+        return;
+      } catch (err) {
+        console.error('Image Generation Error:', err);
+        sendEvent({
+          type: 'error',
+          error: 'Photo banane mein samasya aayi. Kripya dubara koshish karein.',
+        });
+        res.end();
+        return;
+      }
+    }
     // Agar image aayi hai toh uska base64 prefix saaf karein
     const rawImage = typeof body.imageBase64 === 'string' ? body.imageBase64 : '';
     const imagePart = rawImage.includes(',') ? rawImage.split(',').pop() ?? '' : rawImage;
