@@ -158,25 +158,18 @@ async function startServer() {
       };
 
       try {
-        const imageResponse = await ai.models.generateImages({
-          model: 'imagen-3.0-generate-002',
-          prompt: latestUserMessage,
-          config: {
-            numberOfImages: 1,
-            outputMimeType: 'image/jpeg',
-            aspectRatio: '1:1',
-          },
-        });
+        // User ke prompt ko clean karke image URL banayein
+        const cleanPrompt = latestUserMessage
+          .replace(/photo banao|image banao|picture banao|tasveer banao|create an image of|create image|generate image|generate an image of|ek /gi, '')
+          .trim() || latestUserMessage;
 
-        const imgBase64 = imageResponse.generatedImages?.[0]?.image?.imageBytes;
-        if (!imgBase64) {
-          throw new Error('Image generate nahi ho saki.');
-        }
+        const encodedPrompt = encodeURIComponent(cleanPrompt);
+        const imageUrl = `https://image.pollinations.ai/prompt/${encodedPrompt}?width=768&height=768&nologo=true`;
 
-        const dataUrl = `data:image/jpeg;base64,${imgBase64}`;
+        // Image ko download karke base64 mein badlein ya seedha URL bhej dein
         sendEvent({
           type: 'delta',
-          text: `![Generated Image](${dataUrl})\n\nYeh lijiye aapki photo!`,
+          text: `![Generated Image](${imageUrl})\n\nYeh lijiye aapki photo!`,
         });
         sendEvent({
           type: 'done',
